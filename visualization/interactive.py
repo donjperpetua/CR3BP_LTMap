@@ -7,6 +7,32 @@ def sphere(radius):
     a,b=np.meshgrid(np.linspace(0,2*np.pi,45),np.linspace(0,np.pi,24))
     return radius*np.cos(a)*np.sin(b),radius*np.sin(a)*np.sin(b),radius*np.cos(b)
 
+def add_thrust_arrows(fig, points, member, color):
+    # Draw in km so Plotly cannot rescale cones based on sample spacing.
+    length = 0.05 * np.ptp(points, axis=0).max()
+    if not length:
+        return
+    vertices = []
+    for i in range(0, len(points), 25):
+        if member.throttle[i] <= .05:
+            continue
+        direction = member.d[i]
+        norm = np.linalg.norm(direction)
+        if not np.isfinite(norm) or norm == 0:
+            continue
+        unit = direction / norm
+        tip = points[i] + length * unit
+        base = tip - .28 * length * unit
+        side = np.cross(unit, np.eye(3)[np.argmin(abs(unit))])
+        wing = .14 * length * side / np.linalg.norm(side)
+        vertices.extend([points[i], tip, base + wing, tip, base - wing, (None,) * 3])
+    if vertices:
+        x, y, z = zip(*vertices)
+        fig.add_scatter3d(x=x, y=y, z=z, mode='lines', name='Thrust',
+                          line=dict(color=color, width=4), connectgaps=False,
+                          showlegend=False, hoverinfo='skip')
+
+
 def figure(members, selected, fraction, surface=True, directions=False, arrows=True, orbits=(), nominals=()):
     fig=go.Figure(); valid=[m for m in members if m.status=='Accepted']
     xyz=lambda m:m.d if directions else (m.y[:3].T-MOON)*LU/1000
@@ -27,8 +53,7 @@ def figure(members, selected, fraction, surface=True, directions=False, arrows=T
                 i=round(fraction*(len(P)-1)); p=P[i]
                 fig.add_scatter3d(x=[p[0]],y=[p[1]],z=[p[2]],mode='markers',marker=dict(color=color,size=6),showlegend=False)
                 if arrows and not directions:
-                    ids=np.arange(0,len(P),25);ids=ids[m.throttle[ids]>.05]; D=m.d[ids]; R=P[ids]; size=max(np.max(np.linalg.norm(P,axis=1))*.065,100)
-                    if len(ids): fig.add_cone(x=R[:,0],y=R[:,1],z=R[:,2],u=D[:,0],v=D[:,1],w=D[:,2],anchor='tail',sizemode='absolute',sizeref=size,colorscale=[[0,color],[1,color]],showscale=False,hoverinfo='skip')
+                    add_thrust_arrows(fig, P, m, COLORS[m.objective])
     if not directions:
         for name,orbit in orbits:
             P=(orbit[:3].T-MOON)*LU/1000
@@ -36,8 +61,7 @@ def figure(members, selected, fraction, surface=True, directions=False, arrows=T
     for m in nominals:
         P=xyz(m);fig.add_scatter3d(x=P[:,0],y=P[:,1],z=P[:,2],mode="lines",line=dict(color=COLORS[m.objective],width=7),name=m.objective.title()+" nominal")
         if m is selected and arrows and not directions:
-            ids=np.arange(0,len(P),25);ids=ids[m.throttle[ids]>.05];D=m.d[ids];R=P[ids]
-            if len(ids):fig.add_cone(x=R[:,0],y=R[:,1],z=R[:,2],u=D[:,0],v=D[:,1],w=D[:,2],anchor="tail",sizemode="absolute",sizeref=max(np.max(np.linalg.norm(P,axis=1))*.065,100),colorscale=[[0,COLORS[m.objective]],[1,COLORS[m.objective]]],showscale=False)
+            add_thrust_arrows(fig, P, m, COLORS[m.objective])
         if m is selected:
             p=P[round(fraction*(len(P)-1))];fig.add_scatter3d(x=[p[0]],y=[p[1]],z=[p[2]],mode="markers",marker=dict(size=6,color=COLORS[m.objective]),showlegend=False)
     labels=['dₓ','dᵧ','d_z'] if directions else ['x Moon (km)','y Moon (km)','z Moon (km)']
