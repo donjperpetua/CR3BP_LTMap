@@ -5,7 +5,7 @@ import plotly.graph_objects as go
 from dynamics.catalog import load_halo,closest_phases
 from dynamics.transfer import solve_transfer
 from dynamics.optimal import Engine
-from dynamics.cr3bp import LU,TU
+from dynamics.cr3bp import LU,TU,MOON
 from analysis.families import perturb_nominal
 from visualization.interactive import figure
 
@@ -61,9 +61,24 @@ if generate:
 members=st.session_state.get('ensemble',[]);valid=[m for m in members if m.status=='Accepted'];bases=[n[0] for n in nominals];options=bases+valid
 st.write(f'Ensemble accepted: {len(valid)} / {len(members)} · rejected: {len(members)-len(valid)}')
 sel=st.selectbox('Selected trajectory',range(len(options)),format_func=lambda i: f'{options[i].objective.title()} '+('nominal' if i<len(bases) else f'perturbation {options[i].index+1}'),key='select');selected=options[sel]
-frac=st.slider('Normalized transfer time',0.,1.,.5,.005);surface=st.checkbox('Show sampled surface (line sampling only)',True) and st.session_state.get('kind')=='Line'
-a,b=st.columns(2)
-with a:st.plotly_chart(figure(members,selected,frac,surface,False,True,case['orbits'],bases),use_container_width=True,key='trajectory')
+frac=st.slider('Normalized transfer time',0.,1.,.5,.005)
+a,b=st.tabs(['Moon-centered transfer','Thrust direction'])
+with a:
+    arrows=st.checkbox('Show thrust arrows',False)
+    surface=bool(members and st.session_state.get('kind')=='Line' and st.checkbox('Show sampled surface',False))
+    chart=figure(members,selected,frac,surface,False,arrows,case['orbits'],bases)
+    for label,state,color in [('L1 departure',x0,'#00866b'),('L2 target',xf,'#b04365')]:
+        x,y,z=(state[:3]-MOON)*LU/1000
+        chart.add_scatter3d(x=[x],y=[y],z=[z],mode='markers+text',text=[label],
+                            textposition='top center',marker=dict(size=5,color=color),
+                            name=label,showlegend=False,hovertemplate=label+'<extra></extra>')
+    chart.update_layout(height=620,scene_camera_eye=dict(x=1.55,y=1.55,z=1.25))
+    st.plotly_chart(chart,key='trajectory')
+    miss=np.linalg.norm(selected.y[:3,-1]-xf[:3])*LU/1000
+    st.caption(f'Selected trajectory ends {miss:,.3f} km from the L2 halo target. Dashed lines show the two halo orbits.')
+    if valid:
+        spread=max(np.linalg.norm(m.y[:3,-1]-xf[:3])*LU/1000 for m in valid)
+        st.caption(f'Thin lines show perturbations from the same departure. They are propagated without arrival correction. Largest final miss among accepted samples is {spread:,.1f} km.')
 with b:st.plotly_chart(figure(members,selected,frac,surface,True,False,(),bases),use_container_width=True,key='sphere')
 i=round(frac*(len(selected.t)-1));st.write(f'Time: {selected.t[i]*TU/86400:.3f} days | throttle: {selected.throttle[i]:.4f} | direction: {selected.d[i]}')
 h=go.Figure();h.add_scatter(x=selected.t,y=selected.throttle,name='Throttle');h.add_vline(x=selected.t[i]);h.update_layout(xaxis_title='Time (TU)',yaxis_title='Throttle',height=300);st.plotly_chart(h,use_container_width=True)
