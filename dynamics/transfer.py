@@ -7,6 +7,8 @@ from .optimal import hamiltonian,control
 from analysis.families import propagate_member
 
 
+TERMINAL_TOL = 2e-5
+
 def vector_rhs(y,engine,mode,rho):
     r,v,m,lr,lv=y[:3],y[3:6],np.maximum(y[6],.03),y[7:10],y[10:13]
     n=np.maximum(np.linalg.norm(lv,axis=0),1e-12); d=-lv/n
@@ -65,5 +67,5 @@ def verify(x0,xf,lam,T,engine,mode,clearance,rho):
     m=propagate_member(x0,lam,T,engine,mode,clearance,rho=rho)
     if m.status!='Accepted':raise RuntimeError('Nominal rejected: '+m.status)
     err=np.max(np.abs(m.y[:6,-1]-xf)); mass=abs(m.y[13,-1]); h=abs(hamiltonian(m.y[:,-1],engine,mode,rho)) if mode=='time' else 0
-    if max(err,mass,h)>2e-5:raise RuntimeError(f'Independent IVP verification failed: state={err:.3g}, mass adjoint={mass:.3g}, H={h:.3g}')
+    if max(err,mass,h)>TERMINAL_TOL:raise RuntimeError(f'Independent IVP verification failed: state={err:.3g}, mass adjoint={mass:.3g}, H={h:.3g}')
     return m

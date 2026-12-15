@@ -1,4 +1,5 @@
 import streamlit as st
+from visualization.constraints import plots
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
@@ -86,7 +87,7 @@ st.subheader('Cumulative objective J(t)')
 for base in bases:
     mode = base.objective
     n_valid = sum(m.objective == mode for m in valid)
-    st.write(f'{mode.title()} objective ? nominal and {n_valid} accepted samples')
+    st.write(f'{mode.title()} objective | nominal and {n_valid} accepted samples')
     if mode == 'time':
         st.caption('J(t) = t. All samples use the same duration, so their curves coincide.')
     else:
@@ -94,6 +95,25 @@ for base in bases:
     history = objective_history(base, valid, selected)
     history.add_vline(x=frac * base.t[-1], line_dash='dot', line_color='gray')
     st.plotly_chart(history, key='objective_' + mode)
+st.subheader('Terminal constraints')
+st.caption('Histories compare each state with the fixed arrival target. Only the final values are constrained. Accepted means propagation succeeded and passed clearance checks.')
+penalty = st.number_input('Penalty weight', min_value=0., value=1., step=0.1)
+st.latex(r'J_{aug}=J(t_f)+\frac{w}{2}\|q\|_2^2,\qquad q=\psi(t_f)/(2\times10^{-5})')
+st.caption('Each nondimensional position and velocity component and the final mass costate must be within tolerance. Only free-time transfers also require H = 0. The penalty affects these charts only.')
+for base, _, smoothing in nominals:
+    mode = base.objective
+    group = [m for m in valid if m.objective == mode]
+    st.write(f'{mode.title()} objective | ' + ('time in TU' if mode == 'time' else 'fuel fraction'))
+    histories, summary, rows = plots(base, group, selected, xf, engine, smoothing, penalty, frac)
+    st.plotly_chart(histories, key='constraints_' + mode)
+    passed = sum(r['passes'] for r in rows[:-1])
+    st.write(f"Nominal {'passes' if rows[-1]['passes'] else 'fails'} | {passed} of {len(group)} accepted samples meet all terminal conditions")
+    st.caption('Blue points pass every component check (largest ratio at most 1). Orange points fail. The diamond marks the nominal solution.')
+    st.plotly_chart(summary, key='terminal_' + mode)
+    table = pd.DataFrame(rows)
+    with st.expander('Terminal values | ' + mode):
+        st.dataframe(table, hide_index=True)
+        st.download_button('Export terminal values', table.to_csv(index=False), mode+'_terminal.csv', key='export_'+mode)
 if members:
     df=pd.DataFrame([dict(objective=m.objective,sample=m.index+1,parameter=m.angle,status=m.status,position_miss_km=np.linalg.norm(m.y[:3,-1]-xf[:3])*LU/1000 if m.status=='Accepted' else None,velocity_miss_mps=np.linalg.norm(m.y[3:6,-1]-xf[3:])*LU/TU if m.status=='Accepted' else None,min_altitude_km=m.altitude) for m in members]);st.dataframe(df,hide_index=True)
     st.download_button('Export ensemble diagnostics',df.to_csv(index=False),'ensemble.csv')
