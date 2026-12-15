@@ -47,7 +47,7 @@ st.caption(f"Catalog C₁={case['rows'][0]['jacobi']:.9f}, C₂={case['rows'][1]
 st.dataframe(pd.DataFrame([dict(objective=m.objective,days=m.t[-1]*TU/86400,propellant_pct=100*(1-m.y[6,-1]),position_error_km=np.linalg.norm(m.y[:3,-1]-xf[:3])*LU/1000,velocity_error_mps=np.linalg.norm(m.y[3:6,-1]-xf[3:])*LU/TU,lambda_m_final=m.y[13,-1],sampled_min_altitude_km=m.altitude,rho=rho) for m,lam,rho in nominals]),hide_index=True)
 with st.expander('Catalog records and nominal initial costates'):
     st.json(dict(catalog=case['rows'],phase=case['phases'],source=case['urls'],x0=x0.tolist(),xf=xf.tolist(),lambda0={m.objective:lam.tolist() for m,lam,rho in nominals}))
-with st.form('ensemble'):
+with st.form('ensemble_form'):
     a,b,c,d=st.columns(4)
     with a:count=st.number_input('N per objective',1,200,25)
     with b:percent=st.number_input('Costate perturbation (%)',0.,50.,1.,step=.1)
