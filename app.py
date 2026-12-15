@@ -7,7 +7,7 @@ from dynamics.transfer import solve_transfer
 from dynamics.optimal import Engine
 from dynamics.cr3bp import LU,TU,MOON
 from analysis.families import perturb_nominal
-from visualization.interactive import figure
+from visualization.interactive import figure, objective_history
 
 st.set_page_config(page_title='CR3BP LTMap',layout='wide')
 st.title('CR3BP LTMap | Halo transfer laboratory')
@@ -82,6 +82,18 @@ with a:
 with b:st.plotly_chart(figure(members,selected,frac,surface,True,False,(),bases),use_container_width=True,key='sphere')
 i=round(frac*(len(selected.t)-1));st.write(f'Time: {selected.t[i]*TU/86400:.3f} days | throttle: {selected.throttle[i]:.4f} | direction: {selected.d[i]}')
 h=go.Figure();h.add_scatter(x=selected.t,y=selected.throttle,name='Throttle');h.add_vline(x=selected.t[i]);h.update_layout(xaxis_title='Time (TU)',yaxis_title='Throttle',height=300);st.plotly_chart(h,use_container_width=True)
+st.subheader('Cumulative objective J(t)')
+for base in bases:
+    mode = base.objective
+    n_valid = sum(m.objective == mode for m in valid)
+    st.write(f'{mode.title()} objective ? nominal and {n_valid} accepted samples')
+    if mode == 'time':
+        st.caption('J(t) = t. All samples use the same duration, so their curves coincide.')
+    else:
+        st.caption('J(t) is propellant consumed as a fraction of initial mass. A value of 0.01 means 1% consumed.')
+    history = objective_history(base, valid, selected)
+    history.add_vline(x=frac * base.t[-1], line_dash='dot', line_color='gray')
+    st.plotly_chart(history, key='objective_' + mode)
 if members:
     df=pd.DataFrame([dict(objective=m.objective,sample=m.index+1,parameter=m.angle,status=m.status,position_miss_km=np.linalg.norm(m.y[:3,-1]-xf[:3])*LU/1000 if m.status=='Accepted' else None,velocity_miss_mps=np.linalg.norm(m.y[3:6,-1]-xf[3:])*LU/TU if m.status=='Accepted' else None,min_altitude_km=m.altitude) for m in members]);st.dataframe(df,hide_index=True)
     st.download_button('Export ensemble diagnostics',df.to_csv(index=False),'ensemble.csv')

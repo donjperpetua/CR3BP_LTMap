@@ -67,3 +67,29 @@ def figure(members, selected, fraction, surface=True, directions=False, arrows=T
     labels=['dₓ','dᵧ','d_z'] if directions else ['x Moon (km)','y Moon (km)','z Moon (km)']
     fig.update_layout(height=550,margin=dict(l=0,r=0,t=10,b=0),scene=dict(aspectmode='data',xaxis_title=labels[0],yaxis_title=labels[1],zaxis_title=labels[2]),uirevision='camera',legend=dict(orientation='h'))
     return fig
+
+
+def objective_history(nominal, members, selected):
+    mode = nominal.objective
+    fig = go.Figure()
+    group = [m for m in members if m.objective == mode and m.status == 'Accepted']
+    for m in group + [nominal]:
+        base = m is nominal
+        chosen = m is selected
+        elapsed = m.t - m.t[0]
+        # Integrating B * throttle equals the decrease in normalized mass.
+        cost = elapsed if mode == 'time' else m.y[6, 0] - m.y[6]
+        label = 'Nominal' if base else f'Sample {m.index + 1}'
+        fig.add_scatter(
+            x=elapsed, y=cost, mode='lines', name=label,
+            line=dict(color='#2477a8' if base else '#d18b38',
+                      width=3 if chosen or base else 1.5,
+                      dash='dash' if base else 'solid'),
+            opacity=1 if chosen or base else .45,
+            showlegend=chosen or base, hovertemplate=label +
+            '<br>t = %{x:.5f} TU<br>J = %{y:.8g}<extra></extra>')
+    fig.update_layout(height=330, margin=dict(t=20, b=40),
+                      xaxis_title='Elapsed time (TU)',
+                      yaxis_title='J(t) ? time (TU)' if mode == 'time' else 'J(t) ? fuel fraction',
+                      legend=dict(orientation='h'))
+    return fig
